@@ -47,39 +47,35 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
 
 console.log("[DEBUG SUPABASE]", { SUPABASE_URL, hasKey: Boolean(SUPABASE_PUBLISHABLE_KEY) });
 function createSupabaseClient() {
-const rawUrl =
-  import.meta.env['VITE_SUPABASE_URL'] ||
-  (typeof process !== 'undefined' ? process.env['SUPABASE_URL'] : '') ||
-  '';
+  const envUrl =
+    (typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env['VITE_SUPABASE_URL']
+      : undefined) ||
+    (typeof process !== 'undefined' && process.env
+      ? process.env['SUPABASE_URL'] || process.env['VITE_SUPABASE_URL']
+      : undefined);
 
-const SUPABASE_URL =
-  rawUrl.trim().startsWith('http')
-    ? rawUrl.trim()
-    : 'https://kzbyrysdwoxxilamutvi.supabase.co';
+  const envKey =
+    (typeof import.meta !== 'undefined' && import.meta.env
+      ? import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY']
+      : undefined) ||
+    (typeof process !== 'undefined' && process.env
+      ? process.env['SUPABASE_PUBLISHABLE_KEY'] || process.env['VITE_SUPABASE_PUBLISHABLE_KEY']
+      : undefined);
 
-const rawKey =
-  import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] ||
-  (typeof process !== 'undefined' ? process.env['SUPABASE_PUBLISHABLE_KEY'] : '') ||
-  '';
+  const supabaseUrl =
+    typeof envUrl === 'string' && envUrl.trim().startsWith('http')
+      ? envUrl.trim()
+      : 'https://kzbyrysdwoxxilamutvi.supabase.co';
 
-const SUPABASE_PUBLISHABLE_KEY =
-  rawKey.trim().length > 0
-    ? rawKey.trim()
-    : 'sb_publishable_ZdhjFSiqIdMHaYomYgJ3PA_NT99Px39';
-  
-  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-    const missing = [
-      ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
-      ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY'] : []),
-    ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Connect Supabase in Lovable Cloud.`;
-    console.error(`[Supabase] ${message}`);
-    throw new Error(message);
-  }
+  const supabaseKey =
+    typeof envKey === 'string' && envKey.trim().length > 0
+      ? envKey.trim()
+      : 'sb_publishable_ZdhjFSiqIdMHaYomYgJ3PA_NT99Px39';
 
-  return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  return createClient<Database>(supabaseUrl, supabaseKey, {
     global: {
-      fetch: createSupabaseFetch(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY),
+      fetch: createSupabaseFetch(supabaseUrl, supabaseKey),
     },
     auth: {
       storage: brokeredPreviewStorage(),
