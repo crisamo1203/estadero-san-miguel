@@ -47,7 +47,7 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
 
 
 function createSupabaseClient() {
- const rawUrl =
+const rawUrl =
   import.meta.env['VITE_SUPABASE_URL'] ||
   (typeof process !== 'undefined' ? process.env['SUPABASE_URL'] : '') ||
   '';
@@ -66,7 +66,7 @@ const SUPABASE_PUBLISHABLE_KEY =
   rawKey.trim().length > 0
     ? rawKey.trim()
     : 'sb_publishable_ZdhjFSiqIdMHaYomYgJ3PA_NT99Px39';
-
+  
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
     const missing = [
       ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
