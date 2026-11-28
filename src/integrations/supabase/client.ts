@@ -47,15 +47,25 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
 
 
 function createSupabaseClient() {
- const SUPABASE_URL =
+ const rawUrl =
   import.meta.env['VITE_SUPABASE_URL'] ||
-  (typeof process !== 'undefined' ? process.env['SUPABASE_URL'] : undefined) ||
-  'https://kzbyrysdwoxxilamutvi.supabase.co';
+  (typeof process !== 'undefined' ? process.env['SUPABASE_URL'] : '') ||
+  '';
+
+const SUPABASE_URL =
+  rawUrl.trim().startsWith('http')
+    ? rawUrl.trim()
+    : 'https://kzbyrysdwoxxilamutvi.supabase.co';
+
+const rawKey =
+  import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] ||
+  (typeof process !== 'undefined' ? process.env['SUPABASE_PUBLISHABLE_KEY'] : '') ||
+  '';
 
 const SUPABASE_PUBLISHABLE_KEY =
-  import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] ||
-  (typeof process !== 'undefined' ? process.env['SUPABASE_PUBLISHABLE_KEY'] : undefined) ||
-  'sb_publishable_ZdhjFSiqIdMHaYomYgJ3PA_NT99Px39';
+  rawKey.trim().length > 0
+    ? rawKey.trim()
+    : 'sb_publishable_ZdhjFSiqIdMHaYomYgJ3PA_NT99Px39';
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
     const missing = [
