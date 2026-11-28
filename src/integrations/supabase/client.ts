@@ -45,7 +45,7 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
   };
 }
 
-
+console.log("[DEBUG SUPABASE]", { SUPABASE_URL, hasKey: Boolean(SUPABASE_PUBLISHABLE_KEY) });
 function createSupabaseClient() {
 const rawUrl =
   import.meta.env['VITE_SUPABASE_URL'] ||
