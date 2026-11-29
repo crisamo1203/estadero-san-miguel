@@ -13,12 +13,27 @@ export type Producto = {
 export const cop = (n: number) =>
   new Intl.NumberFormat("es-CO", { style: "currency", currency: "COP", maximumFractionDigits: 0 }).format(n || 0);
 
-export function stockTexto(unidades: number, porCanasta: number) {
+export function desgloseStock(unidades: number, porCanasta: number) {
+  const cap = Math.max(porCanasta || 30, 1);
   const neg = unidades < 0;
   const u = Math.abs(unidades);
-  const c = Math.floor(u / (porCanasta || 30));
-  const r = u % (porCanasta || 30);
-  return `${neg ? "-" : ""}${u} Botellas (${c} Canasta${c === 1 ? "" : "s"} + ${r} Unidad${r === 1 ? "" : "es"})`;
+  const canastas = Math.floor(u / cap);
+  const sueltas = u % cap;
+  return { neg, total: u, canastas, sueltas, cap };
+}
+
+export function stockTexto(unidades: number, porCanasta: number) {
+  const { neg, total, canastas, sueltas } = desgloseStock(unidades, porCanasta);
+  const signo = neg ? "-" : "";
+  return `${signo}${canastas} Canasta${canastas === 1 ? "" : "s"} + ${sueltas} Unid. (${signo}${total} total)`;
+}
+
+export function stockCorto(unidades: number, porCanasta: number) {
+  const { neg, canastas, sueltas } = desgloseStock(unidades, porCanasta);
+  const signo = neg ? "-" : "";
+  if (canastas === 0) return `${signo}${sueltas} unid.`;
+  if (sueltas === 0) return `${signo}${canastas} can.`;
+  return `${signo}${canastas} can. + ${sueltas} unid.`;
 }
 
 export const brandClass: Record<string, string> = {
