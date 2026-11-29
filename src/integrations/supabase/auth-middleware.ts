@@ -33,6 +33,13 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 
 export const requireSupabaseAuth = createMiddleware({ type: 'function' }).server(
   async ({ next }) => {
+    const procEnv = typeof process !== 'undefined' && process.env ? process.env : {};
+const authUrl =
+  (procEnv['SUPABASE_URL'] || procEnv['VITE_SUPABASE_URL'] || 'https://kzbyrysdwoxxilamutvi.supabase.co').trim();
+const authKey =
+  (procEnv['SUPABASE_PUBLISHABLE_KEY'] ||
+    procEnv['VITE_SUPABASE_PUBLISHABLE_KEY'] ||
+    'sb_publishable_ZdhjFSiqIdMHaYomYgJ3PA_NT99Px39').trim();
     
     const SUPABASE_URL = process.env['SUPABASE_URL'];
     const SUPABASE_PUBLISHABLE_KEY = process.env['SUPABASE_PUBLISHABLE_KEY'];
