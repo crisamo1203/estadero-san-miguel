@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
@@ -8,7 +9,7 @@ import { ingresar } from "@/lib/usuarios.functions";
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
-      { title: "Ingresar — Estadero San Miguel" },
+      { title: "Ingresar — Estadero San Miguel" }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" },
       { name: "description", content: "Ingreso del personal con usuario y PIN." },
       { property: "og:title", content: "Ingresar — Estadero San Miguel" },
       { property: "og:description", content: "Ingreso del personal con usuario y PIN." },
@@ -51,17 +52,17 @@ function AuthPage() {
         Ingresa con tu usuario y PIN
       </p>
       <form onSubmit={submit} className="mt-8 space-y-4">
-        <input className={field} placeholder="Usuario" autoCapitalize="none" value={usuario} onChange={(e) => setUsuario(e.target.value)} />
+        <input className={field} aria-label="Usuario" autoComplete="username" placeholder="Usuario" autoCapitalize="none" value={usuario} onChange={(e) => setUsuario(e.target.value)} />
         <input
           className={field + " text-center text-2xl tracking-[0.5em]"}
-          placeholder="PIN" inputMode="numeric" type="password" maxLength={6}
+          aria-label="PIN" autoComplete="current-password" placeholder="PIN" inputMode="numeric" type="password" maxLength={6}
           value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ""))}
         />
-        <button disabled={busy} className="h-16 w-full rounded-2xl bg-primary text-xl font-bold text-primary-foreground active:scale-[0.98] disabled:opacity-60">
+        <Button variant="ghost" disabled={busy} className="h-16 w-full rounded-2xl bg-primary text-xl font-bold text-primary-foreground active:scale-[0.98] disabled:opacity-60">
           {busy ? "..." : "ENTRAR"}
-        </button>
+        </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-muted-foreground">¿No tienes usuario? Pídeselo al administrador.</p>
+      <p className="mt-6 text-center text-sm text-muted-foreground">¿No tienes usuario? Pídeselo al dueño.</p>
     </main>
   );
 }

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -5,10 +6,11 @@ import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { productosQuery } from "@/lib/queries";
+import { costoPorUnidad, costoSugerido, unidadesMovimiento } from "@/lib/inventario-calculos";
 import { cop } from "@/lib/estadero";
 
 export const Route = createFileRoute("/_authenticated/compras")({
-  head: () => ({ meta: [{ title: "Compras — Estadero San Miguel" }, { name: "description", content: "Entrada de mercancía." }] }),
+  head: () => ({ meta: [{ title: "Compras — Estadero San Miguel" }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "description", content: "Entrada de mercancía." }, { property: "og:title", content: "Compras — Estadero San Miguel" }, { property: "og:description", content: "Entrada de mercancía." }] }),
   component: Compras,
 });
 
@@ -39,23 +41,21 @@ function Compras() {
       setCosto("");
       return;
     }
-    const sugerido = tipo === "canasta" ? Math.round(p.costo_unidad * p.unidades_por_canasta) : Math.round(p.costo_unidad);
+    const sugerido = costoSugerido(p.costo_unidad, p.unidades_por_canasta, tipo);
     setCosto(String(sugerido));
   }
 
   function cambiarTipo(nuevoTipo: Item["tipo"]) {
     setTipo(nuevoTipo);
-    if (!prodSel || prodSel.costo_unidad <= 0) return;
+    if (!prodSel || prodSel.costo_unidad <= 0) { setCosto(""); return; }
     const sugerido =
-      nuevoTipo === "canasta"
-        ? Math.round(prodSel.costo_unidad * prodSel.unidades_por_canasta)
-        : Math.round(prodSel.costo_unidad);
+      costoSugerido(prodSel.costo_unidad, prodSel.unidades_por_canasta, nuevoTipo);
     setCosto(String(sugerido));
   }
 
   function agregar() {
     const n = Number(cant);
-    if (!prod || !n) {
+    if (!prod || !Number.isSafeInteger(n) || n <= 0) {
       toast.error("Elige producto y cantidad");
       return;
     }
@@ -88,18 +88,18 @@ function Compras() {
   const costoUnitarioPreview =
     prodSel && costoNum > 0
       ? tipo === "canasta"
-        ? Math.round(costoNum / Math.max(prodSel.unidades_por_canasta, 1))
+        ? costoPorUnidad(costoNum, prodSel.unidades_por_canasta)
         : costoNum
       : 0;
   const unidadesEntranPreview =
-    prodSel && cantNum > 0 ? (tipo === "canasta" ? cantNum * prodSel.unidades_por_canasta : cantNum) : 0;
+    prodSel && cantNum > 0 ? unidadesMovimiento(cantNum, prodSel.unidades_por_canasta, tipo) : 0;
 
   return (
     <div className="space-y-4 p-4">
       <h2 className="text-2xl font-extrabold">Entrada de mercancía</h2>
       <input className={field} placeholder="Proveedor" value={proveedor} onChange={(e) => setProveedor(e.target.value)} />
       <div className="space-y-3 rounded-3xl bg-card p-4">
-        <select className={field + " bg-background"} value={prod} onChange={(e) => seleccionarProducto(e.target.value)}>
+        <select aria-label="Producto" className={field + " bg-background"} value={prod} onChange={(e) => seleccionarProducto(e.target.value)}>
           <option value="">Producto...</option>
           {productos.map((p) => (
             <option key={p.id} value={p.id}>
@@ -110,14 +110,14 @@ function Compras() {
 
         <div className="grid grid-cols-2 gap-2">
           {(["canasta", "unidad"] as const).map((t) => (
-            <button
+            <Button variant="ghost"
               type="button"
               key={t}
               onClick={() => cambiarTipo(t)}
               className={`h-14 rounded-2xl text-lg font-bold ${tipo === t ? "bg-primary text-primary-foreground" : "bg-secondary"}`}
             >
               {t === "canasta" ? "Canastas" : "Unidades"}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -125,6 +125,7 @@ function Compras() {
           <input
             className={field + " bg-background"}
             inputMode="numeric"
+            aria-label="Cantidad"
             placeholder="Cantidad"
             value={cant}
             onChange={(e) => setCant(e.target.value.replace(/\D/g, ""))}
@@ -132,6 +133,7 @@ function Compras() {
           <input
             className={field + " bg-background"}
             inputMode="numeric"
+            aria-label="Costo de compra"
             placeholder={`Costo c/${tipo === "canasta" ? "canasta" : "unidad"}`}
             value={costo}
             onChange={(e) => setCosto(e.target.value.replace(/\D/g, ""))}
@@ -147,9 +149,9 @@ function Compras() {
           </div>
         )}
 
-        <button type="button" onClick={agregar} className="h-14 w-full rounded-2xl bg-secondary text-lg font-bold">
+        <Button variant="ghost" type="button" onClick={agregar} className="h-14 w-full rounded-2xl bg-secondary text-lg font-bold">
           + Agregar
-        </button>
+        </Button>
       </div>
 
       {items.length > 0 && (
@@ -162,21 +164,21 @@ function Compras() {
                 </span>
                 <span className="flex shrink-0 items-center gap-2">
                   {cop(i.costo * i.cantidad)}
-                  <button aria-label="Quitar" onClick={() => setItems((x) => x.filter((_, j) => j !== k))}>
+                  <Button variant="ghost" aria-label="Quitar" onClick={() => setItems((x) => x.filter((_, j) => j !== k))}>
                     <Trash2 className="h-5 w-5 text-destructive" />
-                  </button>
+                  </Button>
                 </span>
               </li>
             ))}
           </ul>
-          <button
+          <Button variant="ghost"
             disabled={busy}
             onClick={guardar}
             className="mt-4 flex h-16 w-full items-center justify-between rounded-2xl bg-primary px-5 text-xl font-extrabold text-primary-foreground disabled:opacity-60"
           >
             <span>REGISTRAR</span>
             <span>{cop(total)}</span>
-          </button>
+          </Button>
         </div>
       )}
 

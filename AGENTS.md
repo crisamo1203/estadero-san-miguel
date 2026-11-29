@@ -8,3 +8,6 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+- Keep inventory and purchase arithmetic in browser-safe helpers with concrete unit tests so crate/unit conversions stay consistent.
+- Authorize business access with the active-role database helper; keep role assignment exclusively in owner-authenticated user management.

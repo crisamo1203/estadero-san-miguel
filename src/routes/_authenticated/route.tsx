@@ -8,9 +8,12 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
-    const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", data.user.id);
+    const [{ data: roles }, { data: acceso }] = await Promise.all([
+      supabase.from("user_roles").select("role").eq("user_id", data.user.id),
+      supabase.rpc("has_any_role", { _user_id: data.user.id }),
+    ]);
     const set = new Set((roles ?? []).map((r) => r.role));
-    return { user: data.user, isStaff: set.has("staff"), isAdmin: set.has("admin") };
+    return { user: data.user, isStaff: acceso === true, isAdmin: acceso === true && set.has("admin") };
   },
   component: Layout,
 });
@@ -38,7 +41,7 @@ function Layout() {
         <div className="min-w-0">
           <h1 className="truncate text-lg font-extrabold">Estadero San Miguel</h1>
           <p className="truncate text-xs text-muted-foreground">
-            {user.email?.replace("@estadero.local", "")}{isAdmin ? " · admin" : ""}
+            {user.email?.replace("@estadero.local", "")}{isAdmin ? " · Dueño" : ""}
           </p>
         </div>
         <div className="flex shrink-0 gap-2">
@@ -57,7 +60,7 @@ function Layout() {
       ) : (
         <div className="p-6 text-center">
           <h2 className="mt-10 text-2xl font-extrabold">Sin acceso</h2>
-          <p className="mt-2 text-muted-foreground">Tu usuario no tiene acceso. Habla con el administrador.</p>
+          <p className="mt-2 text-muted-foreground">Tu usuario no tiene acceso. Habla con el dueño.</p>
         </div>
       )}
       {isStaff && (

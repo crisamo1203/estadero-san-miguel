@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
@@ -5,10 +6,11 @@ import { toast } from "sonner";
 import { Minus, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { productosQuery } from "@/lib/queries";
+import { permiteCanasta } from "@/lib/inventario-calculos";
 import { brandClass, cop, metodos, stockCorto, type Producto } from "@/lib/estadero";
 
 export const Route = createFileRoute("/_authenticated/pos")({
-  head: () => ({ meta: [{ title: "POS — Estadero San Miguel" }, { name: "description", content: "Registrar ventas." }] }),
+  head: () => ({ meta: [{ title: "POS — Estadero San Miguel" }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "description", content: "Registrar ventas." }, { property: "og:title", content: "POS — Estadero San Miguel" }, { property: "og:description", content: "Registrar ventas." }] }),
   component: Pos,
 });
 
@@ -38,24 +40,24 @@ function Pos() {
       {isLoading && <p className="text-muted-foreground">Cargando...</p>}
       <div className="grid grid-cols-1 gap-3">
         {productos.filter((p) => p.activo).map((p) => {
-          const vendeCanasta = p.precio_canasta > 0;
+          const vendeCanasta = permiteCanasta(p.precio_canasta);
           return (
             <div key={p.id} className={`rounded-3xl p-4 ${brandClass[p.marca_color] ?? brandClass["neutral"]}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <h2 className="truncate text-2xl font-extrabold">{p.nombre}</h2>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="min-w-0 break-words text-2xl font-extrabold">{p.nombre}</h2>
                 <span className="shrink-0 text-sm font-semibold opacity-90">
                   {stockCorto(p.stock_unidades, p.unidades_por_canasta)}
                 </span>
               </div>
               <div className={`mt-3 grid gap-2 ${vendeCanasta ? "grid-cols-2" : "grid-cols-1"}`}>
-                <button onClick={() => add(p, "unidad")} className="rounded-2xl bg-background/20 py-4 font-bold active:scale-95">
+                <Button variant="ghost" onClick={() => add(p, "unidad")} className="rounded-2xl bg-background/20 py-4 font-bold active:scale-95">
                   +1 Unidad<span className="block text-sm font-medium opacity-80">{cop(p.precio_unidad)}</span>
-                </button>
+                </Button>
                 {vendeCanasta && (
-                  <button onClick={() => add(p, "canasta")} className="rounded-2xl bg-background/30 py-4 font-bold active:scale-95">
+                  <Button variant="ghost" onClick={() => add(p, "canasta")} className="rounded-2xl bg-background/30 py-4 font-bold active:scale-95">
                     +1 Canasta ({p.unidades_por_canasta} u.)
                     <span className="block text-sm font-medium opacity-80">{cop(p.precio_canasta)}</span>
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
@@ -74,20 +76,20 @@ function Pos() {
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
                     {cop(precio(l) * l.cantidad)}
-                    <button onClick={() => quitar(i)} aria-label="Quitar" className="grid h-8 w-8 place-items-center rounded-full bg-secondary">
+                    <Button variant="ghost" onClick={() => quitar(i)} aria-label="Quitar" className="grid h-8 w-8 place-items-center rounded-full bg-secondary">
                       <Minus className="h-4 w-4" />
-                    </button>
+                    </Button>
                   </span>
                 </li>
               ))}
             </ul>
-            <button
+            <Button variant="ghost"
               onClick={() => setCobrando(true)}
               className="mt-3 flex h-16 w-full items-center justify-between rounded-2xl bg-primary px-5 text-xl font-extrabold text-primary-foreground active:scale-[0.98]"
             >
               <span>COBRAR</span>
               <span>{cop(total)}</span>
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -133,19 +135,19 @@ function Cobro({ total, onClose, onConfirm }: { total: number; onClose: () => vo
       <div className="pb-safe mx-auto w-full max-w-lg rounded-t-3xl bg-card p-5" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-extrabold">Cobrar {cop(total)}</h2>
-          <button onClick={onClose} aria-label="Cerrar" className="grid h-10 w-10 place-items-center rounded-full bg-secondary">
+          <Button variant="ghost" onClick={onClose} aria-label="Cerrar" className="grid h-10 w-10 place-items-center rounded-full bg-secondary">
             <X className="h-5 w-5" />
-          </button>
+          </Button>
         </div>
         <div className="mt-4 grid grid-cols-2 gap-2">
           {metodos.map((m) => (
-            <button
+            <Button variant="ghost"
               key={m.id}
               onClick={() => setMetodo(m.id)}
               className={`h-14 rounded-2xl text-lg font-bold ${metodo === m.id ? "bg-primary text-primary-foreground" : "bg-secondary"}`}
             >
               {m.label}
-            </button>
+            </Button>
           ))}
         </div>
         {metodo === "efectivo" && (
@@ -159,9 +161,9 @@ function Cobro({ total, onClose, onConfirm }: { total: number; onClose: () => vo
             />
             <div className="mt-2 flex flex-wrap gap-2">
               {rapidos.map((v) => (
-                <button key={v} onClick={() => setRecibido(String(v))} className="rounded-full bg-secondary px-3 py-2 text-sm font-medium">
+                <Button variant="ghost" key={v} onClick={() => setRecibido(String(v))} className="rounded-full bg-secondary px-3 py-2 text-sm font-medium">
                   {cop(v)}
-                </button>
+                </Button>
               ))}
             </div>
             <p className={`mt-3 text-xl font-bold ${cambio >= 0 ? "text-success" : "text-destructive"}`}>
@@ -169,7 +171,7 @@ function Cobro({ total, onClose, onConfirm }: { total: number; onClose: () => vo
             </p>
           </div>
         )}
-        <button
+        <Button variant="ghost"
           disabled={!valido || busy}
           onClick={async () => {
             setBusy(true);
@@ -179,7 +181,7 @@ function Cobro({ total, onClose, onConfirm }: { total: number; onClose: () => vo
           className="mt-5 h-16 w-full rounded-2xl bg-primary text-xl font-extrabold text-primary-foreground disabled:opacity-50"
         >
           {busy ? "Registrando..." : "CONFIRMAR VENTA"}
-        </button>
+        </Button>
       </div>
     </div>
   );

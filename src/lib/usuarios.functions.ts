@@ -1,6 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/integrations/supabase/types";
 
 const usuarioRe = /^([a-z0-9._-]{3,30}|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})$/;
 const pinSchema = z.string().regex(/^\d{6}$/, "El PIN debe tener 6 dígitos");
@@ -19,9 +21,9 @@ async function admin() {
   return supabaseAdmin;
 }
 
-async function asegurarAdmin(supabase: any, userId: string) {
-  const { data } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
-  if (!data) throw new Error("Solo el dueño puede gestionar usuarios");
+async function asegurarAdmin(supabase: SupabaseClient<Database>, userId: string) {
+  const { data, error } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
+  if (error || !data) throw new Error("Solo el dueño puede gestionar usuarios");
 }
 
 async function crear(nombre: string, usuario: string, pin: string, rol: "admin" | "staff") {
@@ -38,13 +40,21 @@ async function crear(nombre: string, usuario: string, pin: string, rol: "admin" 
     if (/pwned|leak|weak/i.test(msg)) throw new Error("PIN demasiado común, elige otro");
     throw new Error("No se pudo crear el usuario");
   }
-  await sb.from("profiles").upsert({
+  const { error: perfilError } = await sb.from("profiles").upsert({
     id: data.user.id,
     usuario: usuario.trim().toLowerCase(),
     nombre: nombre.trim(),
     activo: true,
   });
-  await sb.from("user_roles").insert({ user_id: data.user.id, role: rol });
+  if (perfilError) {
+    await sb.auth.admin.deleteUser(data.user.id);
+    throw new Error("No se pudo guardar el perfil");
+  }
+  const { error: rolError } = await sb.from("user_roles").upsert({ user_id: data.user.id, role: rol }, { onConflict: "user_id" });
+  if (rolError) {
+    await sb.auth.admin.deleteUser(data.user.id);
+    throw new Error("No se pudo asignar el rol");
+  }
   return data.user.id;
 }
 
@@ -59,10 +69,11 @@ export const listarUsuarios = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await asegurarAdmin(context.supabase, context.userId);
     const sb = await admin();
-    const [{ data: perfiles }, { data: roles }] = await Promise.all([
+    const [{ data: perfiles, error: perfilError }, { data: roles, error: rolError }] = await Promise.all([
       sb.from("profiles").select("id,usuario,nombre,activo,created_at").order("created_at"),
       sb.from("user_roles").select("user_id,role"),
     ]);
+    if (perfilError || rolError) throw new Error("No se pudo consultar el personal");
     return (perfiles ?? []).map((p) => ({
       ...p,
       rol: (roles ?? []).some((r) => r.user_id === p.id && r.role === "admin") ? ("admin" as const) : ("staff" as const),
@@ -101,9 +112,10 @@ export const editarUsuario = createServerFn({ method: "POST" })
       if (/pwned|leak|weak/i.test(error.message)) throw new Error("PIN demasiado común, elige otro");
       throw new Error("No se pudo actualizar el usuario");
     }
-    await sb.from("profiles").update({ nombre: data.nombre, activo: data.activo }).eq("id", data.id);
-    await sb.from("user_roles").delete().eq("user_id", data.id);
-    await sb.from("user_roles").insert({ user_id: data.id, role: data.rol });
+    const { error: perfilError } = await sb.from("profiles").update({ nombre: data.nombre, activo: data.activo }).eq("id", data.id);
+    if (perfilError) throw new Error("No se pudo actualizar el perfil");
+    const { error: rolError } = await sb.from("user_roles").upsert({ user_id: data.id, role: data.rol }, { onConflict: "user_id" });
+    if (rolError) throw new Error("No se pudo actualizar el rol");
     return { ok: true };
   });
 
@@ -113,13 +125,9 @@ export const ingresar = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { createClient } = await import("@supabase/supabase-js");
-    const procEnv = typeof process !== "undefined" && process.env ? process.env : {};
-    const url =
-      (procEnv["SUPABASE_URL"] || procEnv["VITE_SUPABASE_URL"] || "https://kzbyrysdwoxxilamutvi.supabase.co").trim();
-    const key =
-      (procEnv["SUPABASE_PUBLISHABLE_KEY"] ||
-        procEnv["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
-        "sb_publishable_ZdhjFSiqIdMHaYomYgJ3PA_NT99Px39").trim();
+    const url = process.env["SUPABASE_URL"]?.trim();
+    const key = process.env["SUPABASE_PUBLISHABLE_KEY"]?.trim();
+    if (!url || !key) throw new Error("Falta configuración del servidor");
 
     const sb = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },

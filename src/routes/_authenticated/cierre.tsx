@@ -5,7 +5,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cop, metodos } from "@/lib/estadero";
 
 export const Route = createFileRoute("/_authenticated/cierre")({
-  head: () => ({ meta: [{ title: "Cierre de caja — Estadero San Miguel" }, { name: "description", content: "Arqueo diario." }] }),
+  head: () => ({ meta: [{ title: "Cierre de caja — Estadero San Miguel" }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, { name: "description", content: "Arqueo diario." }, { property: "og:title", content: "Cierre de caja — Estadero San Miguel" }, { property: "og:description", content: "Arqueo diario." }] }),
   component: Cierre,
 });
 
