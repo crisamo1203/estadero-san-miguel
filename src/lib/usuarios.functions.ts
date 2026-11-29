@@ -131,8 +131,15 @@ export const ingresar = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { createClient } = await import("@supabase/supabase-js");
-    const key = process.env["SUPABASE_PUBLISHABLE_KEY"]!;
-    const sb = createClient(process.env["SUPABASE_URL"]!, key, {
+    const procEnv = typeof process !== "undefined" && process.env ? process.env : {};
+    const url =
+      (procEnv["SUPABASE_URL"] || procEnv["VITE_SUPABASE_URL"] || "https://kzbyrysdwoxxilamutvi.supabase.co").trim();
+    const key =
+      (procEnv["SUPABASE_PUBLISHABLE_KEY"] ||
+        procEnv["VITE_SUPABASE_PUBLISHABLE_KEY"] ||
+        "sb_publishable_ZdhjFSiqIdMHaYomYgJ3PA_NT99Px39").trim();
+
+    const sb = createClient(url, key, {
       auth: { persistSession: false, autoRefreshToken: false },
       global: {
         fetch: (input, init) => {
@@ -143,7 +150,10 @@ export const ingresar = createServerFn({ method: "POST" })
         },
       },
     });
-    const { data: s, error } = await sb.auth.signInWithPassword({ email: emailDe(data.usuario), password: await derivar(data.pin) });
+    const { data: s, error } = await sb.auth.signInWithPassword({
+      email: emailDe(data.usuario),
+      password: await derivar(data.pin),
+    });
     if (error || !s.session) throw new Error("Usuario o PIN incorrecto, o usuario inactivo");
     return { access_token: s.session.access_token, refresh_token: s.session.refresh_token };
   });
