@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_authenticated/personal")({
   beforeLoad: ({ context }) => {
     if (!context.isAdmin) throw redirect({ to: "/pos" });
   },
-  head: () => ({ meta: [{ title: "Usuarios — Estadero San Miguel" }, { name: "description", content: "Gestión de usuarios del personal." }] }),
+  head: () => ({ meta: [{ title: "Personal — Estadero San Miguel" }, { name: "description", content: "Gestión de dueños y empleados." }] }),
   component: Personal,
 });
 
@@ -24,7 +24,7 @@ function Personal() {
   return (
     <div className="space-y-3 p-4">
       <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-extrabold">Usuarios</h2>
+        <h2 className="text-2xl font-extrabold">Personal</h2>
         <button onClick={() => setEdit({ usuario: "", nombre: "", rol: "staff", activo: true })}
           className="flex h-11 items-center gap-1 rounded-full bg-primary px-4 font-bold text-primary-foreground">
           <Plus className="h-5 w-5" /> Nuevo
@@ -37,7 +37,7 @@ function Personal() {
             <button onClick={() => setEdit(u)} className="flex w-full items-center justify-between gap-3 rounded-2xl bg-card p-3 text-left">
               <div className="min-w-0">
                 <p className="truncate font-bold">{u.nombre || u.usuario}</p>
-                <p className="truncate text-sm text-muted-foreground">@{u.usuario} · {u.rol === "admin" ? "Administrador" : "Empleado"}</p>
+                <p className="truncate text-sm text-muted-foreground">@{u.usuario} · {u.rol === "admin" ? "Dueño" : "Empleado"}</p>
               </div>
               <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${u.activo ? "bg-success/20 text-success" : "bg-destructive/20 text-destructive"}`}>
                 {u.activo ? "Activo" : "Inactivo"}
@@ -103,15 +103,15 @@ function Editor({ u, onClose }: { u: U; onClose: () => void }) {
             <>
               <div>Rol
                 <div className="mt-1 grid grid-cols-2 gap-2">
-                  <button className={opt(f.rol === "staff")} onClick={() => setF({ ...f, rol: "staff" })}>Empleado</button>
-                  <button className={opt(f.rol === "admin")} onClick={() => setF({ ...f, rol: "admin" })}>Administrador</button>
+                  <button type="button" className={opt(f.rol === "staff")} onClick={() => setF({ ...f, rol: "staff" })}>Empleado</button>
+                  <button type="button" className={opt(f.rol === "admin")} onClick={() => setF({ ...f, rol: "admin" })}>Dueño</button>
                 </div>
               </div>
               {!nuevo && (
                 <div>Estado
                   <div className="mt-1 grid grid-cols-2 gap-2">
-                    <button className={opt(f.activo)} onClick={() => setF({ ...f, activo: true })}>Activo</button>
-                    <button className={opt(!f.activo)} onClick={() => setF({ ...f, activo: false })}>Inactivo</button>
+                    <button type="button" className={opt(f.activo)} onClick={() => setF({ ...f, activo: true })}>Activo</button>
+                    <button type="button" className={opt(!f.activo)} onClick={() => setF({ ...f, activo: false })}>Inactivo</button>
                   </div>
                 </div>
               )}
