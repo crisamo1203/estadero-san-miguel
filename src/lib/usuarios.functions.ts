@@ -6,8 +6,6 @@ const usuarioRe = /^([a-z0-9._-]{3,30}|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,})$/;
 const pinSchema = z.string().regex(/^\d{6}$/, "El PIN debe tener 6 dígitos");
 const emailDe = (u: string) => (u.includes("@") ? u : `${u}@estadero.local`);
 
-// The real auth password is an HMAC of the PIN with a server-only pepper, so a
-// 6-digit PIN can't be brute-forced against the auth API directly.
 async function derivar(pin: string) {
   const pepper = process.env["PIN_PEPPER"];
   if (!pepper) throw new Error("Falta configuración del servidor");
@@ -23,7 +21,7 @@ async function admin() {
 
 async function asegurarAdmin(supabase: any, userId: string) {
   const { data } = await supabase.rpc("has_role", { _user_id: userId, _role: "admin" });
-  if (!data) throw new Error("Solo administradores");
+  if (!data) throw new Error("Solo el dueño puede gestionar usuarios");
 }
 
 async function crear(nombre: string, usuario: string, pin: string, rol: "admin" | "staff") {
@@ -40,8 +38,13 @@ async function crear(nombre: string, usuario: string, pin: string, rol: "admin" 
     if (/pwned|leak|weak/i.test(msg)) throw new Error("PIN demasiado común, elige otro");
     throw new Error("No se pudo crear el usuario");
   }
-  const roles = rol === "admin" ? ["admin", "staff"] : ["staff"];
-  await sb.from("user_roles").insert(roles.map((r) => ({ user_id: data.user!.id, role: r as "admin" | "staff" })));
+  await sb.from("profiles").upsert({
+    id: data.user.id,
+    usuario: usuario.trim().toLowerCase(),
+    nombre: nombre.trim(),
+    activo: true,
+  });
+  await sb.from("user_roles").insert({ user_id: data.user.id, role: rol });
   return data.user.id;
 }
 
@@ -50,23 +53,6 @@ const nuevoSchema = z.object({
   usuario: z.string().trim().toLowerCase().regex(usuarioRe, "Usuario: 3-30 letras/números"),
   pin: pinSchema,
 });
-
-// Public: only works while no administrator exists (first-time setup).
-export const hayAdmin = createServerFn({ method: "GET" }).handler(async () => {
-  const sb = await admin();
-  const { count } = await sb.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "admin");
-  return { hayAdmin: (count ?? 0) > 0 };
-});
-
-export const crearPrimerAdmin = createServerFn({ method: "POST" })
-  .inputValidator((d: unknown) => nuevoSchema.parse(d))
-  .handler(async ({ data }) => {
-    const sb = await admin();
-    const { count } = await sb.from("user_roles").select("id", { count: "exact", head: true }).eq("role", "admin");
-    if ((count ?? 0) > 0) throw new Error("Ya existe un administrador");
-    await crear(data.nombre, data.usuario, data.pin, "admin");
-    return { ok: true };
-  });
 
 export const listarUsuarios = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
@@ -106,22 +92,18 @@ export const editarUsuario = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await asegurarAdmin(context.supabase, context.userId);
     const propio = data.id === context.userId;
-    if (propio && (!data.activo || data.rol !== "admin")) throw new Error("No puedes quitarte el acceso de administrador");
+    if (propio && (!data.activo || data.rol !== "admin")) throw new Error("No puedes quitarte el acceso de dueño");
     const sb = await admin();
     const attrs: Record<string, unknown> = { ban_duration: data.activo ? "none" : "876000h" };
-    if (data.pin) attrs['password'] = await derivar(data.pin);
+    if (data.pin) attrs["password"] = await derivar(data.pin);
     const { error } = await sb.auth.admin.updateUserById(data.id, attrs);
     if (error) {
       if (/pwned|leak|weak/i.test(error.message)) throw new Error("PIN demasiado común, elige otro");
       throw new Error("No se pudo actualizar el usuario");
     }
     await sb.from("profiles").update({ nombre: data.nombre, activo: data.activo }).eq("id", data.id);
-    await sb.from("user_roles").upsert({ user_id: data.id, role: "staff" }, { onConflict: "user_id,role" });
-    if (data.rol === "admin") {
-      await sb.from("user_roles").upsert({ user_id: data.id, role: "admin" }, { onConflict: "user_id,role" });
-    } else {
-      await sb.from("user_roles").delete().eq("user_id", data.id).eq("role", "admin");
-    }
+    await sb.from("user_roles").delete().eq("user_id", data.id);
+    await sb.from("user_roles").insert({ user_id: data.id, role: data.rol });
     return { ok: true };
   });
 
