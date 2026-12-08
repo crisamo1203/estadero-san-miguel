@@ -22,7 +22,7 @@ const tabs = [
   { to: "/pos", label: "POS", icon: ShoppingCart },
   { to: "/inventario", label: "Inventario", icon: Package },
   { to: "/compras", label: "Compras", icon: PackagePlus },
-  { to: "/cierre", label: "Cierre", icon: BarChart3 },
+  { to: "/cierre", label: "Balance", icon: BarChart3 },
 ] as const;
 
 function Layout() {
