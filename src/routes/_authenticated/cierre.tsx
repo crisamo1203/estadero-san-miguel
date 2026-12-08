@@ -7,39 +7,29 @@ import { cop, metodos } from "@/lib/estadero";
 export const Route = createFileRoute("/_authenticated/cierre")({
   head: () => ({
     meta: [
-      { title: "Balance — Estadero San Miguel" },
-      { name: "description", content: "Balance diario de ventas, caja y compras." },
+      { title: "Balance y cierre — Estadero San Miguel" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { name: "description", content: "Balance diario de ventas y compras." },
+      { property: "og:title", content: "Balance y cierre — Estadero San Miguel" },
+      { property: "og:description", content: "Balance diario de ventas y compras." },
     ],
   }),
-  component: Balance,
+  component: Cierre,
 });
 
 const hoy = () => new Date().toLocaleDateString("en-CA");
 
-type CompraResumen = {
-  id: string;
-  proveedor: string;
-  total: number;
-  created_at: string;
-  compras_detalle: {
-    id: string;
-    tipo: "unidad" | "canasta";
-    cantidad: number;
-    unidades_totales: number;
-    subtotal: number;
-    productos: { nombre: string } | null;
-  }[];
-};
-
-function Balance() {
+function Cierre() {
   const [dia, setDia] = useState(hoy());
+
   const { data, isLoading } = useQuery({
-    queryKey: ["balance", dia],
+    queryKey: ["cierre", dia],
     queryFn: async () => {
       const ini = new Date(`${dia}T00:00:00`);
       const fin = new Date(ini.getTime() + 86400000);
 
-      const [{ data: ventas, error: errV }, { data: compras, error: errC }] = await Promise.all([
+      const [ventasRes, comprasRes] = await Promise.all([
         supabase
           .from("ventas")
           .select("id,total,metodo_pago,ventas_detalle(unidades_totales,subtotal,productos(nombre))")
@@ -47,18 +37,22 @@ function Balance() {
           .lt("created_at", fin.toISOString()),
         supabase
           .from("compras")
-          .select("id,proveedor,total,created_at,compras_detalle(id,tipo,cantidad,unidades_totales,subtotal,productos(nombre))")
+          .select("id,total,proveedor,created_at")
           .gte("created_at", ini.toISOString())
           .lt("created_at", fin.toISOString())
           .order("created_at", { ascending: false }),
       ]);
 
-      if (errV) throw errV;
-      if (errC) throw errC;
+      if (ventasRes.error) throw ventasRes.error;
+      if (comprasRes.error) throw comprasRes.error;
+
+      const ventas = ventasRes.data ?? [];
+      const compras = comprasRes.data ?? [];
 
       const porMetodo: Record<string, number> = {};
       const porMarca: Record<string, { u: number; v: number }> = {};
-      for (const v of ventas ?? []) {
+
+      for (const v of ventas) {
         porMetodo[v.metodo_pago] = (porMetodo[v.metodo_pago] ?? 0) + Number(v.total);
         for (const d of v.ventas_detalle ?? []) {
           const n = (d.productos as { nombre: string } | null)?.nombre ?? "?";
@@ -68,43 +62,28 @@ function Balance() {
         }
       }
 
-      const listaCompras = (compras ?? []) as unknown as CompraResumen[];
-      const totalCompras = listaCompras.reduce((acc, c) => acc + Number(c.total || 0), 0);
-      const porProveedor: Record<string, number> = {};
-      const itemsComprados: Record<string, { u: number; c: number }> = {};
-
-      for (const c of listaCompras) {
-        const prov = c.proveedor || "Sin proveedor";
-        porProveedor[prov] = (porProveedor[prov] ?? 0) + Number(c.total || 0);
-        for (const d of c.compras_detalle ?? []) {
-          const n = d.productos?.nombre ?? "?";
-          itemsComprados[n] ??= { u: 0, c: 0 };
-          itemsComprados[n].u += Number(d.unidades_totales || 0);
-          itemsComprados[n].c += Number(d.subtotal || 0);
-        }
-      }
+      const totalCompras = compras.reduce((acc, c) => acc + Number(c.total), 0);
 
       return {
-        nVentas: ventas?.length ?? 0,
+        nVentas: ventas.length,
+        nCompras: compras.length,
+        compras,
+        totalCompras,
         porMetodo,
         porMarca,
-        nCompras: listaCompras.length,
-        totalCompras,
-        porProveedor,
-        itemsComprados,
       };
     },
   });
 
   const totalVentas = Object.values(data?.porMetodo ?? {}).reduce((a, b) => a + b, 0);
-  const efectivo = data?.porMetodo["efectivo"] ?? 0;
   const totalCompras = data?.totalCompras ?? 0;
-  const diferenciaCajaVsCompras = totalVentas - totalCompras;
+  const balanceNeto = totalVentas - totalCompras;
+  const efectivo = data?.porMetodo["efectivo"] ?? 0;
 
   return (
     <div className="space-y-4 p-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-2xl font-extrabold">Balance</h2>
+        <h2 className="text-2xl font-extrabold">Balance y cierre</h2>
         <input
           type="date"
           value={dia}
@@ -118,8 +97,23 @@ function Balance() {
       ) : (
         <>
           <div className="rounded-3xl bg-primary p-5 text-primary-foreground">
-            <p className="text-sm font-medium opacity-80">Ventas del día · {data?.nVentas ?? 0} ventas</p>
+            <p className="text-sm font-medium opacity-80">
+              Ventas del día · {data?.nVentas ?? 0} ventas
+            </p>
             <p className="text-4xl font-extrabold">{cop(totalVentas)}</p>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-3xl bg-card p-4">
+              <p className="text-sm text-muted-foreground">Compras del día ({data?.nCompras ?? 0})</p>
+              <p className="text-2xl font-extrabold text-destructive">{cop(totalCompras)}</p>
+            </div>
+            <div className="rounded-3xl bg-card p-4">
+              <p className="text-sm text-muted-foreground">Balance (Ventas - Compras)</p>
+              <p className={`text-2xl font-extrabold ${balanceNeto >= 0 ? "text-success" : "text-destructive"}`}>
+                {cop(balanceNeto)}
+              </p>
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -133,19 +127,8 @@ function Balance() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-3xl bg-card p-4">
-              <p className="text-sm text-muted-foreground">Compras del día ({data?.nCompras ?? 0})</p>
-              <p className="text-2xl font-extrabold text-destructive">{cop(totalCompras)}</p>
-            </div>
-            <div className="rounded-3xl bg-card p-4">
-              <p className="text-sm text-muted-foreground">Ventas − Compras</p>
-              <p className="text-2xl font-extrabold">{cop(diferenciaCajaVsCompras)}</p>
-            </div>
-          </div>
-
           <div className="rounded-3xl bg-card p-4">
-            <h3 className="mb-2 font-bold">Ventas por método de pago</h3>
+            <h3 className="mb-2 font-bold">Por método de pago</h3>
             {metodos.map((m) => (
               <div key={m.id} className="flex justify-between py-1">
                 <span>{m.label}</span>
@@ -155,53 +138,34 @@ function Balance() {
           </div>
 
           <div className="rounded-3xl bg-card p-4">
+            <h3 className="mb-2 font-bold">Compras registradas ese día</h3>
+            {(data?.compras.length ?? 0) === 0 ? (
+              <p className="text-sm text-muted-foreground">Sin compras en esta fecha.</p>
+            ) : (
+              <div className="space-y-1.5 text-sm">
+                {data?.compras.map((c) => (
+                  <div key={c.id} className="flex justify-between py-1">
+                    <span className="truncate">{c.proveedor}</span>
+                    <span className="font-bold">{cop(Number(c.total))}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-3xl bg-card p-4">
             <h3 className="mb-2 font-bold">Unidades vendidas por producto</h3>
             {Object.keys(data?.porMarca ?? {}).length === 0 && (
-              <p className="text-sm text-muted-foreground">Sin ventas en esta fecha.</p>
+              <p className="text-sm text-muted-foreground">Sin ventas.</p>
             )}
             {Object.entries(data?.porMarca ?? {}).map(([n, x]) => (
               <div key={n} className="flex justify-between py-1">
                 <span>{n}</span>
                 <span>
-                  <b>{x.u}</b> und. · {cop(x.v)}
+                  <b>{x.u}</b> unid. · {cop(x.v)}
                 </span>
               </div>
             ))}
-          </div>
-
-          <div className="space-y-3 rounded-3xl bg-card p-4">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold">Resumen de compras</h3>
-              <span className="text-sm font-extrabold">{cop(totalCompras)}</span>
-            </div>
-
-            {Object.keys(data?.porProveedor ?? {}).length === 0 ? (
-              <p className="text-sm text-muted-foreground">Sin compras registradas en esta fecha.</p>
-            ) : (
-              <>
-                <div className="space-y-1 border-b border-border/60 pb-2 text-sm">
-                  <p className="text-xs font-semibold text-muted-foreground">Por proveedor</p>
-                  {Object.entries(data?.porProveedor ?? {}).map(([prov, monto]) => (
-                    <div key={prov} className="flex justify-between py-0.5">
-                      <span>{prov}</span>
-                      <span className="font-bold">{cop(monto)}</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-1 text-sm">
-                  <p className="text-xs font-semibold text-muted-foreground">Mercancía comprada</p>
-                  {Object.entries(data?.itemsComprados ?? {}).map(([n, x]) => (
-                    <div key={n} className="flex justify-between py-0.5">
-                      <span>{n}</span>
-                      <span>
-                        <b>+{x.u}</b> und. · {cop(x.c)}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
           </div>
         </>
       )}
