@@ -125,11 +125,20 @@ function Pos() {
                 brandClass[p.marca_color] ?? brandClass["neutral"]
               } ${sinStock ? "opacity-60" : ""}`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="min-w-0 break-words text-lg font-extrabold leading-snug">{p.nombre}</h2>
-                <span className="shrink-0 rounded-full bg-background/20 px-2.5 py-0.5 text-xs font-bold">
-                  {stockCorto(p.stock_unidades, p.unidades_por_canasta)}
-                </span>
+              <div>
+                {p.imagen_url && (
+                  <img
+                    src={p.imagen_url}
+                    alt={p.nombre}
+                    className="mb-2 h-14 w-14 rounded-xl bg-background/90 object-contain p-1"
+                  />
+                )}
+                <div className="flex items-start justify-between gap-2">
+                  <h2 className="min-w-0 break-words text-lg font-extrabold leading-snug">{p.nombre}</h2>
+                  <span className="shrink-0 rounded-full bg-background/20 px-2.5 py-0.5 text-xs font-bold">
+                    {stockCorto(p.stock_unidades, p.unidades_por_canasta)}
+                  </span>
+                </div>
               </div>
 
               <div className={`mt-3 grid gap-2 ${vendeCanasta ? "grid-cols-2" : "grid-cols-1"}`}>
