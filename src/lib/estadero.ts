@@ -8,6 +8,7 @@ export type Producto = {
   unidades_por_canasta: number;
   stock_unidades: number;
   activo: boolean;
+  imagen_url?: string | null;
 };
 
 export const cop = (n: number) =>
