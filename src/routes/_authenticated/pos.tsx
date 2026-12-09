@@ -87,7 +87,7 @@ function Pos() {
             soloDisponibles ? "bg-primary text-primary-foreground" : "bg-secondary text-foreground"
           }`}
         >
-          {soloDisponibles ? "Solo con stock" : "Mostrar agotados"}
+          {soloDisponibles ? "Disponibles en stock" : "Ver todos"}
         </button>
       </div>
 
@@ -101,7 +101,7 @@ function Pos() {
               categoria === c ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent"
             }`}
           >
-            {c === "todas" ? "Todos" : CATALOGO[c].label}
+            {c === "todas" ? "Todas" : CATALOGO[c].label}
           </button>
         ))}
       </div>
@@ -110,7 +110,7 @@ function Pos() {
 
       {!isLoading && productosFiltrados.length === 0 && (
         <div className="rounded-3xl bg-card p-6 text-center text-sm text-muted-foreground">
-          No hay productos disponibles con este filtro.
+          No hay productos para mostrar con este filtro.
         </div>
       )}
 
