@@ -11,6 +11,7 @@ export const CATALOGO: Record<Categoria, { label: string; marcas: Marca[]; prese
       { nombre: "Poker", color: "poker" },
       { nombre: "Club Colombia", color: "club" },
       { nombre: "Costeña", color: "neutral" },
+      { nombre: "Michelob", color: "neutral", canastaDefault: 6 },
       { nombre: "Corona", color: "neutral", canastaDefault: 24 },
       { nombre: "Budweiser", color: "neutral", canastaDefault: 24 },
       { nombre: "Heineken", color: "neutral", canastaDefault: 24 },
@@ -28,6 +29,7 @@ export const CATALOGO: Record<Categoria, { label: string; marcas: Marca[]; prese
       { nombre: "Pepsi", color: "neutral" },
       { nombre: "Sprite", color: "neutral" },
       { nombre: "Quatro", color: "neutral" },
+      { nombre: "Refajo", color: "neutral", canastaDefault: 6 },
     ],
     presentaciones: ["250 ml", "350 ml", "400 ml", "1.5 L", "2.5 L", "3 L"],
   },
@@ -36,6 +38,7 @@ export const CATALOGO: Record<Categoria, { label: string; marcas: Marca[]; prese
     canastaDefault: 12,
     marcas: [
       { nombre: "Aguardiente Antioqueño", color: "neutral" },
+      { nombre: "Aguardiente Amarillo", color: "neutral" },
       { nombre: "Ron Medellín", color: "neutral" },
       { nombre: "Ron Viejo de Caldas", color: "neutral" },
       { nombre: "Old Parr", color: "neutral" },
@@ -49,6 +52,7 @@ export const CATALOGO: Record<Categoria, { label: string; marcas: Marca[]; prese
       { nombre: "Agua", color: "neutral" },
       { nombre: "Jugo Hit", color: "neutral" },
       { nombre: "Vive 100", color: "neutral" },
+      { nombre: "Energizante", color: "neutral" },
       { nombre: "Gatorade", color: "neutral" },
     ],
     presentaciones: ["Unidad", "500 ml", "600 ml", "1 L", "1.5 L"],
@@ -72,4 +76,3 @@ export function detectarMarcaYPres(nombre: string, cat: Categoria) {
   const pres = CATALOGO[cat].presentaciones.find((pr) => n.includes(sinTilde(pr))) ?? "";
   return { marca: marcaObj?.nombre ?? "", pres };
 }
-
