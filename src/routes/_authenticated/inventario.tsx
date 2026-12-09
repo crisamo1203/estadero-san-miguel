@@ -1,91 +1,22 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Plus, X } from "lucide-react";
+import { AlertTriangle, Plus, Upload, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { productosQuery } from "@/lib/queries";
 import { brandClass, cop, desgloseStock, stockTexto, type Producto } from "@/lib/estadero";
+import { CATALOGO, CATS, categoriaDe, detectarMarcaYPres, type Categoria } from "@/lib/catalogo";
 
 export const Route = createFileRoute("/_authenticated/inventario")({
-  head: () => ({ meta: [{ title: "Inventario — Estadero San Miguel" }, { name: "description", content: "Stock de productos." }] }),
+  head: () => ({
+    meta: [
+      { title: "Inventario — Estadero San Miguel" },
+      { name: "description", content: "Stock de productos." },
+    ],
+  }),
   component: Inventario,
 });
-
-type Categoria = "cerveza" | "gaseosa" | "licor" | "otro";
-type Marca = { nombre: string; color: string; canastaDefault?: number };
-
-const CATALOGO: Record<Categoria, { label: string; marcas: Marca[]; presentaciones: string[]; canastaDefault: number }> = {
-  cerveza: {
-    label: "Cerveza",
-    canastaDefault: 30,
-    marcas: [
-      { nombre: "Águila", color: "aguila" },
-      { nombre: "Águila Light", color: "aguila" },
-      { nombre: "Poker", color: "poker" },
-      { nombre: "Club Colombia", color: "club" },
-      { nombre: "Costeña", color: "neutral" },
-      { nombre: "Corona", color: "neutral", canastaDefault: 24 },
-      { nombre: "Budweiser", color: "neutral", canastaDefault: 24 },
-      { nombre: "Heineken", color: "neutral", canastaDefault: 24 },
-    ],
-    presentaciones: ["330 ml", "350 ml lata", "750 ml", "1 L"],
-  },
-  gaseosa: {
-    label: "Gaseosa",
-    canastaDefault: 30,
-    marcas: [
-      { nombre: "Postobón", color: "neutral" },
-      { nombre: "Pony Malta", color: "neutral" },
-      { nombre: "Coca-Cola", color: "neutral" },
-      { nombre: "Colombiana", color: "neutral" },
-      { nombre: "Pepsi", color: "neutral" },
-      { nombre: "Sprite", color: "neutral" },
-      { nombre: "Quatro", color: "neutral" },
-    ],
-    presentaciones: ["250 ml", "350 ml", "400 ml", "1.5 L", "2.5 L", "3 L"],
-  },
-  licor: {
-    label: "Licor",
-    canastaDefault: 12,
-    marcas: [
-      { nombre: "Aguardiente Antioqueño", color: "neutral" },
-      { nombre: "Ron Medellín", color: "neutral" },
-      { nombre: "Ron Viejo de Caldas", color: "neutral" },
-      { nombre: "Old Parr", color: "neutral" },
-    ],
-    presentaciones: ["375 ml", "750 ml", "1 L"],
-  },
-  otro: {
-    label: "Otro",
-    canastaDefault: 24,
-    marcas: [
-      { nombre: "Agua", color: "neutral" },
-      { nombre: "Jugo Hit", color: "neutral" },
-      { nombre: "Vive 100", color: "neutral" },
-      { nombre: "Gatorade", color: "neutral" },
-    ],
-    presentaciones: ["Unidad", "500 ml", "600 ml", "1 L", "1.5 L"],
-  },
-};
-
-const CATS = Object.keys(CATALOGO) as Categoria[];
-const sinTilde = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-
-function categoriaDe(nombre: string): Categoria {
-  const n = sinTilde(nombre);
-  for (const c of CATS) {
-    if (CATALOGO[c].marcas.some((m) => n.includes(sinTilde(m.nombre)))) return c;
-  }
-  return "otro";
-}
-
-function detectarMarcaYPres(nombre: string, cat: Categoria) {
-  const n = sinTilde(nombre);
-  const marcaObj = CATALOGO[cat].marcas.find((m) => n.includes(sinTilde(m.nombre)));
-  const pres = CATALOGO[cat].presentaciones.find((pr) => n.includes(sinTilde(pr))) ?? "";
-  return { marca: marcaObj?.nombre ?? "", pres };
-}
 
 function Inventario() {
   const { data: productos = [] } = useQuery(productosQuery);
@@ -101,7 +32,12 @@ function Inventario() {
   return (
     <div className="p-4 md:px-0 md:py-5">
       <div className="mb-4 flex items-center justify-between">
-        <h2 className="text-2xl font-extrabold md:text-3xl">Inventario</h2>
+        <div>
+          <h2 className="text-2xl font-extrabold md:text-3xl">Inventario</h2>
+          {!isAdmin && (
+            <p className="text-xs text-muted-foreground">Modo consulta: solo lectura para empleados.</p>
+          )}
+        </div>
         {isAdmin && (
           <button
             onClick={() => setEdit({ marca_color: "aguila", unidades_por_canasta: 30, activo: true })}
@@ -117,7 +53,9 @@ function Inventario() {
           <button
             key={c}
             onClick={() => setFiltro(c)}
-            className={`h-10 shrink-0 rounded-full px-4 text-sm font-bold transition ${filtro === c ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent"}`}
+            className={`h-10 shrink-0 rounded-full px-4 text-sm font-bold transition ${
+              filtro === c ? "bg-primary text-primary-foreground" : "bg-secondary hover:bg-accent"
+            }`}
           >
             {c === "todas" ? "Todas" : CATALOGO[c].label}
           </button>
@@ -135,14 +73,34 @@ function Inventario() {
           return (
             <li key={p.id}>
               <button
+                type="button"
+                disabled={!isAdmin}
                 onClick={() => isAdmin && setEdit(p)}
-                className="flex h-full w-full items-stretch gap-3 rounded-2xl bg-card p-3.5 text-left transition hover:bg-accent/60"
+                className={`flex h-full w-full items-stretch gap-3 rounded-2xl bg-card p-3.5 text-left transition ${
+                  isAdmin ? "hover:bg-accent/60" : "cursor-default"
+                }`}
               >
-                <span className={`w-2 shrink-0 rounded-full ${brandClass[p.marca_color] ?? brandClass["neutral"]}`} />
+                {p.imagen_url ? (
+                  <img
+                    src={p.imagen_url}
+                    alt={p.nombre}
+                    className="h-16 w-16 shrink-0 rounded-xl border bg-background object-contain p-1"
+                  />
+                ) : (
+                  <span className={`w-2 shrink-0 rounded-full ${brandClass[p.marca_color] ?? brandClass["neutral"]}`} />
+                )}
+
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-base font-bold">{p.nombre}</span>
-                    {bajo && <AlertTriangle className="h-5 w-5 shrink-0 text-warning" aria-label="Stock bajo" />}
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {!isAdmin && (
+                        <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                          Solo lectura
+                        </span>
+                      )}
+                      {bajo && <AlertTriangle className="h-5 w-5 text-warning" aria-label="Stock bajo" />}
+                    </div>
                   </div>
                   {!p.activo && <span className="inline-block text-xs text-muted-foreground">(inactivo)</span>}
                   <p className={`text-sm font-semibold ${bajo ? "text-warning" : "text-foreground/95"}`}>
@@ -162,7 +120,7 @@ function Inventario() {
           );
         })}
       </ul>
-      {edit && <Editor p={edit} onClose={() => setEdit(null)} />}
+      {isAdmin && edit && <Editor p={edit} onClose={() => setEdit(null)} />}
     </div>
   );
 }
@@ -170,6 +128,8 @@ function Inventario() {
 function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState(p);
+  const [subiendoImg, setSubiendoImg] = useState(false);
+
   const catInicial = p.nombre ? categoriaDe(p.nombre) : "cerveza";
   const detectado = p.nombre ? detectarMarcaYPres(p.nombre, catInicial) : { marca: "", pres: "" };
 
@@ -209,6 +169,49 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
   }
 
   const set = (k: keyof Producto, v: unknown) => setF((x) => ({ ...x, [k]: v }));
+
+  async function manejarArchivoImagen(e: ChangeEvent<HTMLInputElement>) {
+    const archivo = e.target.files?.[0];
+    if (!archivo) return;
+
+    if (!archivo.type.startsWith("image/")) {
+      toast.error("Selecciona un archivo de imagen válido");
+      return;
+    }
+    if (archivo.size > 3 * 1024 * 1024) {
+      toast.error("La imagen no debe superar 3 MB");
+      return;
+    }
+
+    setSubiendoImg(true);
+    try {
+      const ext = archivo.name.split(".").pop()?.toLowerCase() || "png";
+      const baseName = (f.nombre || "producto")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9_-]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const ruta = `${baseName || "producto"}-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("productos-img")
+        .upload(ruta, archivo, { upsert: true, contentType: archivo.type });
+
+      if (uploadError) {
+        toast.error("Error al subir imagen: " + uploadError.message);
+        return;
+      }
+
+      const { data: pub } = supabase.storage.from("productos-img").getPublicUrl(ruta);
+      set("imagen_url", pub.publicUrl);
+      toast.success("Imagen subida");
+    } finally {
+      setSubiendoImg(false);
+      e.target.value = "";
+    }
+  }
+
   const num = (k: keyof Producto) => (
     <input
       inputMode="numeric"
@@ -232,6 +235,7 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
       unidades_por_canasta: porCanasta,
       stock_unidades: totalUnidadesStock,
       activo: f.activo ?? true,
+      imagen_url: f.imagen_url ?? null,
     };
     const { error } = f.id
       ? await supabase.from("productos").update(row).eq("id", f.id)
@@ -246,19 +250,65 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end bg-background/70 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-40 flex items-end bg-background/70 backdrop-blur-sm sm:items-center sm:p-4"
+      onClick={onClose}
+    >
       <div
         className="pb-safe mx-auto max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-card p-5 sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-extrabold">{f.id ? "Editar" : "Nuevo"} producto</h2>
-          <button onClick={onClose} aria-label="Cerrar" className="grid h-10 w-10 place-items-center rounded-full bg-secondary">
+          <button
+            onClick={onClose}
+            aria-label="Cerrar"
+            className="grid h-10 w-10 place-items-center rounded-full bg-secondary"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>
 
         <div className="mt-4 space-y-3 text-sm">
+          <div className="rounded-2xl bg-secondary/50 p-3">
+            <span className="font-bold">Imagen del producto</span>
+            <div className="mt-2 flex items-center gap-3">
+              {f.imagen_url ? (
+                <img
+                  src={f.imagen_url}
+                  alt={f.nombre || "Vista previa"}
+                  className="h-16 w-16 shrink-0 rounded-xl border bg-background object-contain p-1"
+                />
+              ) : (
+                <div className="grid h-16 w-16 shrink-0 place-items-center rounded-xl border border-dashed text-xs text-muted-foreground">
+                  Sin foto
+                </div>
+              )}
+              <div className="flex flex-1 flex-wrap gap-2">
+                <label className="flex h-10 cursor-pointer items-center gap-1.5 rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground">
+                  <Upload className="h-4 w-4" />
+                  {subiendoImg ? "Subiendo..." : "Subir archivo"}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    disabled={subiendoImg}
+                    onChange={manejarArchivoImagen}
+                    className="hidden"
+                  />
+                </label>
+                {f.imagen_url && (
+                  <button
+                    type="button"
+                    onClick={() => set("imagen_url", null)}
+                    className="h-10 rounded-xl bg-secondary px-3 text-xs font-bold text-destructive"
+                  >
+                    Quitar
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
           <div>
             <span className="font-semibold">1. Categoría</span>
             <div className="mt-1 grid grid-cols-4 gap-2">
@@ -267,7 +317,9 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
                   type="button"
                   key={c}
                   onClick={() => cambiarCategoria(c)}
-                  className={`h-11 rounded-xl text-xs font-bold ${cat === c ? "bg-primary text-primary-foreground" : "bg-secondary"}`}
+                  className={`h-11 rounded-xl text-xs font-bold ${
+                    cat === c ? "bg-primary text-primary-foreground" : "bg-secondary"
+                  }`}
                 >
                   {CATALOGO[c].label}
                 </button>
@@ -283,7 +335,9 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
                   type="button"
                   key={m.nombre}
                   onClick={() => elegir(m.nombre, pres, m.color, m.canastaDefault)}
-                  className={`h-10 rounded-full px-3 text-xs font-bold ${marca === m.nombre ? "bg-primary text-primary-foreground" : "bg-secondary"}`}
+                  className={`h-10 rounded-full px-3 text-xs font-bold ${
+                    marca === m.nombre ? "bg-primary text-primary-foreground" : "bg-secondary"
+                  }`}
                 >
                   {m.nombre}
                 </button>
@@ -299,7 +353,9 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
                   type="button"
                   key={pr}
                   onClick={() => elegir(marca, pr)}
-                  className={`h-10 rounded-full px-3 text-xs font-bold ${pres === pr ? "bg-primary text-primary-foreground" : "bg-secondary"}`}
+                  className={`h-10 rounded-full px-3 text-xs font-bold ${
+                    pres === pr ? "bg-primary text-primary-foreground" : "bg-secondary"
+                  }`}
                 >
                   {pr}
                 </button>
@@ -325,7 +381,9 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
                   type="button"
                   key={c}
                   onClick={() => set("marca_color", c)}
-                  className={`h-10 rounded-xl text-xs font-bold capitalize ${brandClass[c]} ${f.marca_color === c ? "ring-2 ring-ring ring-offset-2 ring-offset-card" : ""}`}
+                  className={`h-10 rounded-xl text-xs font-bold capitalize ${brandClass[c]} ${
+                    f.marca_color === c ? "ring-2 ring-ring ring-offset-2 ring-offset-card" : ""
+                  }`}
                 >
                   {c}
                 </button>
@@ -411,7 +469,8 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
               </label>
             </div>
             <p className="text-xs text-muted-foreground">
-              Total automático: <b className="text-foreground">{totalUnidadesStock} unidades</b> ({stockCanastas} canasta{stockCanastas === 1 ? "" : "s"} + {stockSueltas} suelta{stockSueltas === 1 ? "" : "s"})
+              Total automático: <b className="text-foreground">{totalUnidadesStock} unidades</b> ({stockCanastas}{" "}
+              canasta{stockCanastas === 1 ? "" : "s"} + {stockSueltas} suelta{stockSueltas === 1 ? "" : "s"})
             </p>
           </div>
 
@@ -428,7 +487,8 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
 
         <button
           onClick={guardar}
-          className="mt-5 h-14 w-full rounded-2xl bg-primary text-lg font-extrabold text-primary-foreground"
+          disabled={subiendoImg}
+          className="mt-5 h-14 w-full rounded-2xl bg-primary text-lg font-extrabold text-primary-foreground disabled:opacity-50"
         >
           GUARDAR
         </button>
