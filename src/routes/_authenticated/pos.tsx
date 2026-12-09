@@ -22,6 +22,12 @@ export const Route = createFileRoute("/_authenticated/pos")({
 
 type Linea = { producto: Producto; tipo: "unidad" | "canasta"; cantidad: number };
 
+const normalizar = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
 function Pos() {
   const { data: productos = [], isLoading } = useQuery(productosQuery);
   const qc = useQueryClient();
@@ -32,21 +38,22 @@ function Pos() {
   const [soloDisponibles, setSoloDisponibles] = useState(true);
 
   const productosFiltrados = useMemo(() => {
-    const q = buscar.trim().toLowerCase();
+    const q = normalizar(buscar.trim());
     return productos.filter((p) => {
       if (!p.activo) return false;
       if (soloDisponibles && p.stock_unidades <= 0) return false;
       if (categoria !== "todas" && categoriaDe(p.nombre) !== categoria) return false;
-      if (q && !p.nombre.toLowerCase().includes(q)) return false;
+      if (q && !normalizar(p.nombre).includes(q)) return false;
       return true;
     });
   }, [productos, categoria, buscar, soloDisponibles]);
 
   const add = (p: Producto, tipo: Linea["tipo"]) => {
-    const unidadesPedidas = tipo === "canasta" ? p.unidades_por_canasta : 1;
+    const cap = Math.max(p.unidades_por_canasta || 1, 1);
+    const unidadesPedidas = tipo === "canasta" ? cap : 1;
     const yaEnCarritoUnidades = carrito
       .filter((l) => l.producto.id === p.id)
-      .reduce((acc, l) => acc + l.cantidad * (l.tipo === "canasta" ? l.producto.unidades_por_canasta : 1), 0);
+      .reduce((acc, l) => acc + l.cantidad * (l.tipo === "canasta" ? cap : 1), 0);
 
     if (yaEnCarritoUnidades + unidadesPedidas > p.stock_unidades) {
       toast.error(`Stock insuficiente de ${p.nombre} (disponible: ${p.stock_unidades} unid.)`);
@@ -76,7 +83,7 @@ function Pos() {
           <input
             value={buscar}
             onChange={(e) => setBuscar(e.target.value)}
-            placeholder="Buscar producto..."
+            placeholder="Buscar en POS..."
             className="h-11 w-full rounded-2xl border border-input bg-card pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-ring"
           />
         </div>
@@ -116,8 +123,14 @@ function Pos() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {productosFiltrados.map((p) => {
-          const vendeCanasta = permiteCanasta(p.precio_canasta) && p.unidades_por_canasta > 1;
+          const cap = Math.max(p.unidades_por_canasta || 1, 1);
+          const vendeCanasta = cap > 1 && permiteCanasta(p.precio_canasta);
           const sinStock = p.stock_unidades <= 0;
+          const etiquetaStock =
+            cap <= 1
+              ? `${p.stock_unidades} unid.`
+              : stockCorto(p.stock_unidades, cap);
+
           return (
             <div
               key={p.id}
@@ -125,19 +138,21 @@ function Pos() {
                 brandClass[p.marca_color] ?? brandClass["neutral"]
               } ${sinStock ? "opacity-60" : ""}`}
             >
-              <div>
+              <div className="flex items-start gap-3">
                 {p.imagen_url && (
                   <img
                     src={p.imagen_url}
                     alt={p.nombre}
-                    className="mb-2 h-14 w-14 rounded-xl bg-background/90 object-contain p-1"
+                    className="h-16 w-16 shrink-0 rounded-xl bg-background/95 object-contain p-1"
                   />
                 )}
-                <div className="flex items-start justify-between gap-2">
-                  <h2 className="min-w-0 break-words text-lg font-extrabold leading-snug">{p.nombre}</h2>
-                  <span className="shrink-0 rounded-full bg-background/20 px-2.5 py-0.5 text-xs font-bold">
-                    {stockCorto(p.stock_unidades, p.unidades_por_canasta)}
-                  </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <h2 className="min-w-0 break-words text-base font-extrabold leading-snug">{p.nombre}</h2>
+                    <span className="shrink-0 rounded-full bg-background/20 px-2.5 py-0.5 text-xs font-bold">
+                      {etiquetaStock}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -158,7 +173,7 @@ function Pos() {
                     onClick={() => add(p, "canasta")}
                     className="h-auto flex-col rounded-2xl bg-background/30 py-3 font-bold active:scale-95"
                   >
-                    <span>+1 Canasta ({p.unidades_por_canasta} u.)</span>
+                    <span>+1 Canasta ({cap} u.)</span>
                     <span className="text-xs font-semibold opacity-85">{cop(p.precio_canasta)}</span>
                   </Button>
                 )}
@@ -176,7 +191,10 @@ function Pos() {
                 <li key={i} className="flex items-center justify-between gap-2 text-sm">
                   <span className="min-w-0 truncate">
                     {l.cantidad}× {l.producto.nombre} (
-                    {l.tipo === "canasta" ? `canasta ×${l.producto.unidades_por_canasta}` : "unidad"})
+                    {l.tipo === "canasta"
+                      ? `canasta ×${Math.max(l.producto.unidades_por_canasta || 1, 1)}`
+                      : "unidad"}
+                    )
                   </span>
                   <span className="flex shrink-0 items-center gap-2">
                     {cop(precio(l) * l.cantidad)}
