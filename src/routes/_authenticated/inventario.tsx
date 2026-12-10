@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, Plus, Upload, X } from "lucide-react";
+import { AlertTriangle, Plus, Search, Upload, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { productosQuery } from "@/lib/queries";
 import { brandClass, cop, desgloseStock, stockTexto, type Producto } from "@/lib/estadero";
@@ -18,16 +18,27 @@ export const Route = createFileRoute("/_authenticated/inventario")({
   component: Inventario,
 });
 
+const normalizar = (t: string) =>
+  t
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
 function Inventario() {
   const { data: productos = [] } = useQuery(productosQuery);
   const [edit, setEdit] = useState<Partial<Producto> | null>(null);
   const { isAdmin } = Route.useRouteContext();
   const [filtro, setFiltro] = useState<Categoria | "todas">("todas");
+  const [buscar, setBuscar] = useState("");
 
-  const visibles = useMemo(
-    () => (filtro === "todas" ? productos : productos.filter((p) => categoriaDe(p.nombre) === filtro)),
-    [productos, filtro],
-  );
+  const visibles = useMemo(() => {
+    const q = normalizar(buscar.trim());
+    return productos.filter((p) => {
+      if (filtro !== "todas" && categoriaDe(p.nombre) !== filtro) return false;
+      if (q && !normalizar(p.nombre).includes(q)) return false;
+      return true;
+    });
+  }, [productos, filtro, buscar]);
 
   return (
     <div className="p-4 md:px-0 md:py-5">
@@ -48,6 +59,16 @@ function Inventario() {
         )}
       </div>
 
+      <div className="mb-3 relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <input
+          value={buscar}
+          onChange={(e) => setBuscar(e.target.value)}
+          placeholder="Buscar producto en inventario..."
+          className="h-11 w-full rounded-2xl border border-input bg-card pl-10 pr-4 text-sm outline-none focus:ring-2 focus:ring-ring"
+        />
+      </div>
+
       <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
         {(["todas", ...CATS] as const).map((c) => (
           <button
@@ -65,18 +86,24 @@ function Inventario() {
       <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
         {visibles.length === 0 && (
           <li className="col-span-full rounded-2xl bg-card p-6 text-center text-sm text-muted-foreground">
-            No hay productos en esta categoría.
+            No hay productos con este filtro.
           </li>
         )}
         {visibles.map((p) => {
-          const bajo = p.stock_unidades < (p.unidades_por_canasta || 30);
+          const cap = Math.max(p.unidades_por_canasta || 1, 1);
+          const esUnitario = cap <= 1;
+          const bajo = esUnitario ? p.stock_unidades <= 0 : p.stock_unidades < cap;
+          const textoStock = esUnitario
+            ? `${p.stock_unidades} Unidad${p.stock_unidades === 1 ? "" : "es"} en bodega`
+            : stockTexto(p.stock_unidades, cap);
+
           return (
             <li key={p.id}>
               <button
                 type="button"
                 disabled={!isAdmin}
                 onClick={() => isAdmin && setEdit(p)}
-                className={`flex h-full w-full items-stretch gap-3 rounded-2xl bg-card p-3.5 text-left transition ${
+                className={`flex h-full w-full items-start gap-3 rounded-2xl bg-card p-3.5 text-left transition ${
                   isAdmin ? "hover:bg-accent/60" : "cursor-default"
                 }`}
               >
@@ -87,7 +114,7 @@ function Inventario() {
                     className="h-16 w-16 shrink-0 rounded-xl border bg-background object-contain p-1"
                   />
                 ) : (
-                  <span className={`w-2 shrink-0 rounded-full ${brandClass[p.marca_color] ?? brandClass["neutral"]}`} />
+                  <span className={`mt-0.5 h-16 w-2 shrink-0 rounded-full ${brandClass[p.marca_color] ?? brandClass["neutral"]}`} />
                 )}
 
                 <div className="min-w-0 flex-1 space-y-1">
@@ -104,14 +131,18 @@ function Inventario() {
                   </div>
                   {!p.activo && <span className="inline-block text-xs text-muted-foreground">(inactivo)</span>}
                   <p className={`text-sm font-semibold ${bajo ? "text-warning" : "text-foreground/95"}`}>
-                    {stockTexto(p.stock_unidades, p.unidades_por_canasta)}
+                    {textoStock}
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Venta: {cop(p.precio_unidad)} unid. · {cop(p.precio_canasta)} canasta ({p.unidades_por_canasta} u.)
+                    {esUnitario || p.precio_canasta <= 0
+                      ? `Venta: ${cop(p.precio_unidad)} unid.`
+                      : `Venta: ${cop(p.precio_unidad)} unid. · ${cop(p.precio_canasta)} canasta (${cap} u.)`}
                   </p>
                   {isAdmin && p.costo_unidad > 0 && (
                     <p className="text-xs text-muted-foreground">
-                      Compra: {cop(Math.round(p.costo_unidad * p.unidades_por_canasta))} canasta ({cop(p.costo_unidad)}/unid.)
+                      {esUnitario
+                        ? `Compra: ${cop(p.costo_unidad)}/unid.`
+                        : `Compra: ${cop(Math.round(p.costo_unidad * cap))} canasta (${cop(p.costo_unidad)}/unid.)`}
                     </p>
                   )}
                 </div>
@@ -137,17 +168,18 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
   const [marca, setMarca] = useState(detectado.marca);
   const [pres, setPres] = useState(detectado.pres);
 
-  const porCanasta = Math.max(f.unidades_por_canasta || 30, 1);
+  const porCanasta = Math.max(f.unidades_por_canasta || 1, 1);
+  const esUnitario = porCanasta <= 1;
   const [costoCanasta, setCostoCanasta] = useState<number>(Math.round((p.costo_unidad ?? 0) * porCanasta));
 
   const inicial = desgloseStock(p.stock_unidades ?? 0, porCanasta);
-  const [stockCanastas, setStockCanastas] = useState<number>(inicial.canastas);
-  const [stockSueltas, setStockSueltas] = useState<number>(inicial.sueltas);
+  const [stockCanastas, setStockCanastas] = useState<number>(esUnitario ? 0 : inicial.canastas);
+  const [stockSueltas, setStockSueltas] = useState<number>(esUnitario ? (p.stock_unidades ?? 0) : inicial.sueltas);
 
   const costoUnitarioCalc = porCanasta > 0 ? Math.round(costoCanasta / porCanasta) : 0;
   const gananciaUnidad = (f.precio_unidad ?? 0) - costoUnitarioCalc;
   const gananciaCanasta = (f.precio_canasta ?? 0) - costoCanasta;
-  const totalUnidadesStock = stockCanastas * porCanasta + stockSueltas;
+  const totalUnidadesStock = esUnitario ? stockSueltas : stockCanastas * porCanasta + stockSueltas;
 
   function cambiarCategoria(nueva: Categoria) {
     setCat(nueva);
@@ -230,7 +262,7 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
       nombre: f.nombre.trim(),
       marca_color: f.marca_color ?? "neutral",
       precio_unidad: f.precio_unidad ?? 0,
-      precio_canasta: f.precio_canasta ?? 0,
+      precio_canasta: esUnitario ? 0 : (f.precio_canasta ?? 0),
       costo_unidad: costoUnitarioCalc,
       unidades_por_canasta: porCanasta,
       stock_unidades: totalUnidadesStock,
@@ -393,9 +425,9 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
 
           <div className="space-y-3 rounded-2xl bg-secondary/50 p-3">
             <p className="font-bold">Costos y Precios</p>
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`grid gap-3 ${esUnitario ? "grid-cols-2" : "grid-cols-2"}`}>
               <label>
-                Compra por canasta
+                {esUnitario ? "Costo de compra (unid.)" : "Compra por canasta"}
                 <input
                   inputMode="numeric"
                   placeholder="0"
@@ -410,55 +442,51 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
               </label>
             </div>
 
-            <div className="flex items-center justify-between rounded-xl bg-background px-3 py-2 text-xs">
-              <span className="text-muted-foreground">Costo calculado por unidad:</span>
-              <span className="text-sm font-extrabold">{cop(costoUnitarioCalc)}</span>
-            </div>
+            {!esUnitario && (
+              <div className="flex items-center justify-between rounded-xl bg-background px-3 py-2 text-xs">
+                <span className="text-muted-foreground">Costo calculado por unidad:</span>
+                <span className="text-sm font-extrabold">{cop(costoUnitarioCalc)}</span>
+              </div>
+            )}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className={`grid gap-3 ${esUnitario ? "grid-cols-1" : "grid-cols-2"}`}>
               <label>
                 Venta por unidad
                 {num("precio_unidad")}
               </label>
-              <label>
-                Venta por canasta
-                {num("precio_canasta")}
-              </label>
+              {!esUnitario && (
+                <label>
+                  Venta por canasta
+                  {num("precio_canasta")}
+                </label>
+              )}
             </div>
 
             {costoCanasta > 0 && (
-              <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className={`grid gap-2 text-xs ${esUnitario ? "grid-cols-1" : "grid-cols-2"}`}>
                 <div className="rounded-xl bg-background px-3 py-2">
                   <span className="block text-muted-foreground">Ganancia/unid.</span>
                   <span className={`font-bold ${gananciaUnidad >= 0 ? "text-success" : "text-destructive"}`}>
                     {cop(gananciaUnidad)}
                   </span>
                 </div>
-                <div className="rounded-xl bg-background px-3 py-2">
-                  <span className="block text-muted-foreground">Ganancia/canasta</span>
-                  <span className={`font-bold ${gananciaCanasta >= 0 ? "text-success" : "text-destructive"}`}>
-                    {cop(gananciaCanasta)}
-                  </span>
-                </div>
+                {!esUnitario && (
+                  <div className="rounded-xl bg-background px-3 py-2">
+                    <span className="block text-muted-foreground">Ganancia/canasta</span>
+                    <span className={`font-bold ${gananciaCanasta >= 0 ? "text-success" : "text-destructive"}`}>
+                      {cop(gananciaCanasta)}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
           <div className="space-y-2 rounded-2xl bg-secondary/50 p-3">
             <p className="font-bold">Stock en bodega</p>
-            <div className="grid grid-cols-2 gap-3">
-              <label>
-                Canastas completas
-                <input
-                  inputMode="numeric"
-                  placeholder="0"
-                  value={String(stockCanastas || "")}
-                  onChange={(e) => setStockCanastas(Number(e.target.value.replace(/\D/g, "")))}
-                  className="mt-1 h-12 w-full rounded-xl border border-input bg-background px-3 text-lg"
-                />
-              </label>
-              <label>
-                Unidades sueltas
+            {esUnitario ? (
+              <label className="block">
+                Unidades en bodega
                 <input
                   inputMode="numeric"
                   placeholder="0"
@@ -467,11 +495,36 @@ function Editor({ p, onClose }: { p: Partial<Producto>; onClose: () => void }) {
                   className="mt-1 h-12 w-full rounded-xl border border-input bg-background px-3 text-lg"
                 />
               </label>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Total automático: <b className="text-foreground">{totalUnidadesStock} unidades</b> ({stockCanastas}{" "}
-              canasta{stockCanastas === 1 ? "" : "s"} + {stockSueltas} suelta{stockSueltas === 1 ? "" : "s"})
-            </p>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <label>
+                    Canastas completas
+                    <input
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={String(stockCanastas || "")}
+                      onChange={(e) => setStockCanastas(Number(e.target.value.replace(/\D/g, "")))}
+                      className="mt-1 h-12 w-full rounded-xl border border-input bg-background px-3 text-lg"
+                    />
+                  </label>
+                  <label>
+                    Unidades sueltas
+                    <input
+                      inputMode="numeric"
+                      placeholder="0"
+                      value={String(stockSueltas || "")}
+                      onChange={(e) => setStockSueltas(Number(e.target.value.replace(/\D/g, "")))}
+                      className="mt-1 h-12 w-full rounded-xl border border-input bg-background px-3 text-lg"
+                    />
+                  </label>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Total automático: <b className="text-foreground">{totalUnidadesStock} unidades</b> ({stockCanastas}{" "}
+                  canasta{stockCanastas === 1 ? "" : "s"} + {stockSueltas} suelta{stockSueltas === 1 ? "" : "s"})
+                </p>
+              </>
+            )}
           </div>
 
           <label className="flex items-center gap-2 pt-1">
